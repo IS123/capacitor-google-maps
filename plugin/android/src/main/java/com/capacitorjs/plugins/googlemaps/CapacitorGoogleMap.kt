@@ -913,7 +913,11 @@ fun updateMarkerIcon(mId: String, iconId: String, iconUrl: String) {
         try {
             googleMap ?: throw GoogleMapNotAvailable()
 
-            googleMap!!.snapshot { bitmap ->
+            if (mapView.width <= 0 || mapView.height <= 0) throw GoogleMapNotAvailable()
+
+            val target = createBitmap(mapView.width, mapView.height)
+
+            googleMap!!.snapshot({ bitmap ->
                 try {
                     if (bitmap !== null) {
                         val base64Image = bitmapToBase64(bitmap, format, quality)
@@ -922,7 +926,7 @@ fun updateMarkerIcon(mId: String, iconId: String, iconUrl: String) {
                 } catch (e: GoogleMapsError) {
                     callback("", e)
                 }
-            }
+            }, target)
 
         } catch (e: GoogleMapsError) {
             callback("", e)
