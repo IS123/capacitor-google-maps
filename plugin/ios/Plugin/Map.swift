@@ -152,37 +152,68 @@ public class Map {
                 "zoom": self.config.zoom
             ]
 
-            self.targetViewController = self.getTargetContainer(refWidth: self.config.width, refHeight: self.config.height)
-
-            if let target = self.targetViewController {
-                target.tag = Map.MAP_TAG
-                target.removeAllSubview()
-                self.mapViewController.view.frame = target.bounds
-                target.addSubview(self.mapViewController.view)
-                self.mapViewController.GMapView.delegate = self.delegate
+            self.attachToTargetContainer(attemptsLeft: Map.TARGET_LOOKUP_ATTEMPTS) {
+                self.finishRender()
             }
-            self.mapViewController.mapType = self.config.mapType
+        }
+    }
 
-            if let styles = self.config.styles {
-                guard let gMapView = self.mapViewController.GMapView else {
-                    CAPLog.print("GMapView is nil, cannot set map style")
-                    return
-                }
-                do {
-                    gMapView.mapStyle = try GMSMapStyle(jsonString: styles)
-                } catch {
-                    CAPLog.print("Invalid Google Maps styles")
-                }
+    private static let TARGET_LOOKUP_ATTEMPTS = 20
+    private static let TARGET_LOOKUP_INTERVAL: TimeInterval = 0.1
+
+    private func attachToTargetContainer(attemptsLeft: Int, completion: @escaping () -> Void) {
+        guard !self.isDestroyed else {
+            return
+        }
+
+        if let target = self.getTargetContainer(refWidth: self.config.width, refHeight: self.config.height) {
+            let attemptsUsed = Map.TARGET_LOOKUP_ATTEMPTS - attemptsLeft
+            if attemptsUsed > 0 {
+                CAPLog.print("Map \(self.id): target container found after \(attemptsUsed) retries")
             }
+            self.targetViewController = target
+            target.tag = Map.MAP_TAG
+            target.removeAllSubview()
+            self.mapViewController.view.frame = target.bounds
+            target.addSubview(self.mapViewController.view)
+            self.mapViewController.GMapView.delegate = self.delegate
+            completion()
+            return
+        }
 
-            guard !self.isDestroyed else {
+        guard attemptsLeft > 0 else {
+            CAPLog.print("Map \(self.id): target container not found for \(self.config.width)x\(self.config.height)")
+            completion()
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + Map.TARGET_LOOKUP_INTERVAL) {
+            self.attachToTargetContainer(attemptsLeft: attemptsLeft - 1, completion: completion)
+        }
+    }
+
+    private func finishRender() {
+        guard !self.isDestroyed else {
+            return
+        }
+
+        self.mapViewController.mapType = self.config.mapType
+
+        if let styles = self.config.styles {
+            guard let gMapView = self.mapViewController.GMapView else {
+                CAPLog.print("GMapView is nil, cannot set map style")
                 return
             }
-
-            self.delegate.notifyListeners("onMapReady", data: [
-                "mapId": self.id
-            ])
+            do {
+                gMapView.mapStyle = try GMSMapStyle(jsonString: styles)
+            } catch {
+                CAPLog.print("Invalid Google Maps styles")
+            }
         }
+
+        self.delegate.notifyListeners("onMapReady", data: [
+            "mapId": self.id
+        ])
     }
 
     func updateRender(mapBounds: CGRect) {
