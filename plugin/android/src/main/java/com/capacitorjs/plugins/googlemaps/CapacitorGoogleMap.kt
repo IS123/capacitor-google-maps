@@ -71,6 +71,7 @@ class CapacitorGoogleMap(
     OnMapLoadedCallback {
     private var mapView: MapView
     private var googleMap: GoogleMap? = null
+    @Volatile private var isPaused = false
     private var groundOverlayHelper: CapacitorGoogleMapsGroundOverlay? = null
     private var currentGroundOverlay: com.google.android.gms.maps.model.GroundOverlay? = null
     private val markers = ConcurrentHashMap<String, CapacitorGoogleMapMarker>()
@@ -913,23 +914,28 @@ fun updateMarkerIcon(mId: String, iconId: String, iconUrl: String) {
         try {
             googleMap ?: throw GoogleMapNotAvailable()
 
-            if (mapView.width <= 0 || mapView.height <= 0) throw GoogleMapNotAvailable()
+            if (isPaused || mapView.width <= 0 || mapView.height <= 0) throw GoogleMapNotAvailable()
 
             val target = createBitmap(mapView.width, mapView.height)
 
             googleMap!!.snapshot({ bitmap ->
                 try {
-                    if (bitmap !== null) {
-                        val base64Image = bitmapToBase64(bitmap, format, quality)
-                        callback(base64Image, null)
-                    }
+                    if (bitmap == null) throw GoogleMapNotAvailable()
+                    callback(bitmapToBase64(bitmap, format, quality), null)
                 } catch (e: GoogleMapsError) {
                     callback("", e)
+                } catch (e: OutOfMemoryError) {
+                    callback("", GoogleMapNotAvailable())
+                } finally {
+                    bitmap?.recycle()
+                    if (bitmap !== target) target.recycle()
                 }
             }, target)
 
         } catch (e: GoogleMapsError) {
             callback("", e)
+        } catch (e: OutOfMemoryError) {
+            callback("", GoogleMapNotAvailable())
         }
     }
 
@@ -1664,6 +1670,7 @@ fun updateMarkerIcon(mId: String, iconId: String, iconUrl: String) {
     }
 
     fun onResume() {
+        isPaused = false
         mapView.onResume()
     }
 
@@ -1672,6 +1679,7 @@ fun updateMarkerIcon(mId: String, iconId: String, iconUrl: String) {
     }
 
     fun onPause() {
+        isPaused = true
         mapView.onPause()
     }
 
