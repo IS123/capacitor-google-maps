@@ -160,6 +160,7 @@ public class Map {
 
     private static let TARGET_LOOKUP_ATTEMPTS = 20
     private static let TARGET_LOOKUP_INTERVAL: TimeInterval = 0.1
+    private static let TARGET_SIZE_TOLERANCE: Double = 1
 
     private func attachToTargetContainer(attemptsLeft: Int, completion: @escaping () -> Void) {
         guard !self.isDestroyed else {
@@ -266,10 +267,10 @@ public class Map {
 
                     let height = Double((item as? UIScrollView)?.contentSize.height ?? 0)
                     let width = Double((item as? UIScrollView)?.contentSize.width ?? 0)
-                    let actualHeight = round(height / 2)
+                    let actualHeight = height / 2
 
-                    let isWidthEqual = width == self.config.width
-                    let isHeightEqual = actualHeight == self.config.height
+                    let isWidthEqual = abs(width - refWidth) <= Map.TARGET_SIZE_TOLERANCE
+                    let isHeightEqual = abs(actualHeight - refHeight) <= Map.TARGET_SIZE_TOLERANCE
 
                     if isWidthEqual && isHeightEqual && item.tag < self.targetViewController?.tag ?? Map.MAP_TAG {
                         return item
